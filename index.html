@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>港卡每日流量选题监测中心</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0a0a0c;
+            --panel-dark: #141417;
+            --accent-blue: #3b82f6;
+            --accent-cyan: #06b6d4;
+            --text-main: #e2e8f0;
+            --text-dim: #94a3b8;
+        }
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background-image: radial-gradient(circle at 50% 50%, #1a1a2e 0%, #0a0a0c 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        .geometric-bg {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                              linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+            background-size: 50px 50px;
+            z-index: -1;
+        }
+        .glass-panel {
+            background: rgba(20, 20, 23, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(16px);
+            border-radius: 16px;
+        }
+        .sidebar { width: 240px; height: 100vh; position: fixed; left: 0; top: 0; border-right: 1px solid rgba(255,255,255,0.08); z-index: 50; }
+        .main-content { margin-left: 240px; padding: 2rem; min-height: 100vh; }
+        
+        .nav-item { transition: all 0.2s; cursor: pointer; }
+        .nav-item.active { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border-left: 3px solid #3b82f6; }
+        .nav-item:hover:not(.active) { background: rgba(255, 255, 255, 0.05); }
+
+        .stat-card { border-left: 4px solid var(--accent-blue); }
+        
+        .tag { font-size: 0.65rem; font-weight: 800; padding: 2px 10px; border-radius: 6px; text-transform: uppercase; display: inline-flex; align-items: center; gap: 4px; }
+        .tag-douyin { background: #000; border: 1px solid #ff0050; color: #fff; }
+        .tag-official { background: #1e293b; border: 1px solid #3b82f6; color: #60a5fa; }
+        .tag-case { background: #064e3b; border: 1px solid #10b981; color: #34d399; }
+        .tag-media { background: #451a03; border: 1px solid #f59e0b; color: #fbbf24; }
+
+        .metric-badge { background: rgba(255,255,255,0.05); padding: 4px 8px; border-radius: 8px; font-size: 0.7rem; border: 1px solid rgba(255,255,255,0.05); }
+        
+        .btn-view {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            border: 1px solid rgba(255,255,255,0.1);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .btn-view:hover {
+            border-color: #3b82f6;
+            transform: scale(1.05);
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.3);
+        }
+
+        .tab-btn { position: relative; padding-bottom: 8px; font-weight: 600; font-size: 0.9rem; color: #64748b; transition: color 0.3s; }
+        .tab-btn.active { color: #fff; }
+        .tab-btn.active::after { content: ''; position: absolute; bottom: 0; left: 0; width: 100%; height: 3px; background: #3b82f6; border-radius: 2px; }
+
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #222; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #333; }
+        
+        tr { transition: background 0.2s; }
+        tr:hover { background: rgba(255, 255, 255, 0.02) !important; }
+
+        .fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+    <div class="geometric-bg"></div>
+    
+    <!-- Sidebar -->
+    <aside class="sidebar glass-panel p-6 flex flex-col justify-between">
+        <div>
+            <div class="flex items-center gap-3 mb-10 px-2">
+                <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-900/20">
+                    <i class="fas fa-microchip text-white text-xl"></i>
+                </div>
+                <div>
+                    <h2 class="font-black text-sm tracking-tighter uppercase italic">Subject AI</h2>
+                    <p class="text-[8px] text-slate-500 font-bold tracking-[.3em]">Traffic Center</p>
+                </div>
+            </div>
+            
+            <nav class="space-y-2">
+                <div onclick="switchSection('dashboard')" id="nav-dashboard" class="nav-item active flex items-center gap-4 px-4 py-3 rounded-xl font-bold text-sm">
+                    <i class="fas fa-layer-group w-5"></i> <span>智能看板</span>
+                </div>
+                <div onclick="switchSection('history')" id="nav-history" class="nav-item flex items-center gap-4 px-4 py-3 rounded-xl font-bold text-sm text-slate-400">
+                    <i class="fas fa-history w-5"></i> <span>历史归档</span>
+                </div>
+                <div class="nav-item flex items-center gap-4 px-4 py-3 rounded-xl font-bold text-sm text-slate-400">
+                    <i class="fas fa-chart-pie w-5"></i> <span>竞品分析</span>
+                </div>
+            </nav>
+        </div>
+
+        <div class="p-5 rounded-2xl bg-slate-900/50 border border-white/5">
+            <p class="text-[10px] text-slate-500 font-bold uppercase mb-3">AI 策略引擎</p>
+            <div class="flex items-center gap-2 mb-4">
+                <div class="w-2 h-2 rounded-full bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]"></div>
+                <span class="text-xs font-bold text-slate-200">高净值锁定 (v2.4)</span>
+            </div>
+            <button class="w-full py-2.5 text-[10px] font-black uppercase tracking-widest text-blue-400 border border-blue-500/30 rounded-lg hover:bg-blue-500/10 transition-all">
+                优化权重
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <!-- Header -->
+        <div class="flex justify-between items-end mb-10">
+            <div>
+                <h1 class="text-4xl font-black tracking-tight text-white mb-2" id="section-title">智能看板</h1>
+                <p class="text-slate-500 text-sm font-medium">监测 2026 年香港银行开户引流风向 · 最后更新: <span id="sync-time" class="text-slate-300">...</span></p>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="window.location.reload()" class="w-12 h-12 flex items-center justify-center glass-panel hover:bg-white/5 transition-all text-slate-400">
+                    <i class="fas fa-sync-alt"></i>
+                </button>
+                <button class="px-8 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl shadow-lg shadow-blue-600/20 transition-all flex items-center gap-2">
+                    <i class="fas fa-bolt"></i> 立即整理
+                </button>
+            </div>
+        </div>
+
+        <!-- Dashboard Stats -->
+        <div id="stats-container" class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-10">
+            <div class="glass-panel p-6 stat-card">
+                <div class="text-[10px] text-slate-500 font-black uppercase mb-3 tracking-widest">今日处理视频</div>
+                <div class="text-4xl font-black text-white">42<span class="text-lg text-slate-600 font-normal"> / 20</span></div>
+                <div class="mt-3 text-[10px] text-green-500 font-bold flex items-center gap-1">
+                    <i class="fas fa-caret-up"></i> 24% 环比昨日
+                </div>
+            </div>
+            <div class="glass-panel p-6 stat-card border-cyan-500">
+                <div class="text-[10px] text-slate-500 font-black uppercase mb-3 tracking-widest">高价值目标数</div>
+                <div class="text-4xl font-black text-cyan-500" id="stat-high-value">12</div>
+                <div class="mt-3 text-[10px] text-slate-400 font-bold">精准过滤白嫖人群</div>
+            </div>
+            <div class="glass-panel p-6 col-span-2 flex justify-between items-center bg-gradient-to-r from-slate-900/50 to-transparent">
+                <div>
+                    <div class="text-[10px] text-slate-500 font-black uppercase mb-3 tracking-widest">渠道分布图谱</div>
+                    <div class="text-xs text-slate-400 font-medium">全域流量实时配比分析</div>
+                </div>
+                <div class="w-32 h-20">
+                    <canvas id="sourceChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Filter & Search Bar -->
+        <div class="glass-panel p-4 mb-6 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex gap-6 border-b border-white/5 md:border-none w-full md:w-auto pb-2 md:pb-0">
+                <button onclick="setTab('all')" id="tab-all" class="tab-btn active">全部资源</button>
+                <button onclick="setTab('today')" id="tab-today" class="tab-btn">今日精选</button>
+                <button onclick="setTab('history')" id="tab-history" class="tab-btn">历史档案</button>
+            </div>
+            <div class="flex flex-1 gap-4 items-center">
+                <div class="relative flex-1 max-w-md">
+                    <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
+                    <input type="text" id="searchInput" placeholder="搜索标题、针对人群或 Hook..." class="w-full bg-slate-900/50 border border-white/5 rounded-xl py-2.5 pl-12 pr-4 text-sm focus:outline-none focus:border-blue-500/50 text-slate-200">
+                </div>
+                <select id="platformFilter" class="bg-slate-900/50 border border-white/5 rounded-xl py-2.5 px-4 text-sm focus:outline-none focus:border-blue-500/50 text-slate-400">
+                    <option value="all">所有平台</option>
+                    <option value="抖音">抖音</option>
+                    <option value="官方博客">官方资源</option>
+                    <option value="视频号">视频号</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Main List -->
+        <div class="glass-panel overflow-hidden">
+            <div class="overflow-x-auto custom-scrollbar">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="text-[10px] text-slate-500 font-black uppercase tracking-widest border-b border-white/5 bg-white/[0.01]">
+                            <th class="px-8 py-5">平台/发布日期</th>
+                            <th class="px-6 py-5">选题标题 / 交互数据</th>
+                            <th class="px-6 py-5">针对人群</th>
+                            <th class="px-6 py-5">核心 Hook 拆解</th>
+                            <th class="px-8 py-5 text-right">查看来源</th>
+                        </tr>
+                    </thead>
+                    <tbody id="list-body" class="divide-y divide-white/[0.05]">
+                        <!-- Rows injected here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="mt-12 flex justify-between items-center text-slate-600 text-[10px] font-black uppercase tracking-[.2em]">
+            <p>© 2026 ACCIO WORK · INTELLIGENT TRAFFIC SYSTEM</p>
+            <div class="flex gap-6">
+                <a href="多元化港卡流量监测表.xlsx" class="hover:text-blue-500 flex items-center gap-2">
+                    <i class="fas fa-download"></i> EXCEL REPORT
+                </a>
+            </div>
+        </footer>
+    </main>
+
+    <script src="data.js"></script>
+    <script>
+        let fullData = [];
+        let currentTab = 'all';
+        let chartInstance = null;
+
+        const syncTimeEl = document.getElementById('sync-time');
+        const listBody = document.getElementById('list-body');
+        const searchInput = document.getElementById('searchInput');
+        const platformFilter = document.getElementById('platformFilter');
+        const sectionTitle = document.getElementById('section-title');
+
+        async function init() {
+            syncTimeEl.innerText = new Date().toLocaleString('zh-CN', { hour12: false });
+            // 直接从 data.js 加载的 DB_DATA 中获取数据
+            if (typeof DB_DATA !== 'undefined') {
+                fullData = DB_DATA;
+                render();
+            } else {
+                console.error("Data load failed: DB_DATA not defined");
+            }
+        }
+
+        function render() {
+            let filtered = fullData;
+            const todayStr = new Date().toISOString().split('T')[0];
+
+            // 修正：如果 fullData 是空的，先显示加载中
+            if (!fullData || fullData.length === 0) {
+                listBody.innerHTML = `<tr><td colspan="5" class="py-20 text-center text-slate-600 font-bold uppercase tracking-widest animate-pulse">正在从本地数据库同步实时素材...</td></tr>`;
+                return;
+            }
+
+            // Filter by Tab
+            if (currentTab === 'today') filtered = fullData.filter(d => d.date >= todayStr);
+            else if (currentTab === 'history') filtered = fullData.filter(d => d.date < todayStr);
+
+            // Search
+            const searchVal = searchInput.value.toLowerCase();
+            if (searchVal) {
+                filtered = filtered.filter(d => 
+                    d.title.toLowerCase().includes(searchVal) || 
+                    d.hook.toLowerCase().includes(searchVal) || 
+                    d.target.toLowerCase().includes(searchVal)
+                );
+            }
+
+            // Platform
+            const platVal = platformFilter.value;
+            if (platVal !== 'all') {
+                filtered = filtered.filter(d => d.type.includes(platVal));
+            }
+
+            // Update List
+            listBody.innerHTML = filtered.length ? filtered.map(d => `
+                <tr class="fade-in group">
+                    <td class="px-8 py-6">
+                        <div class="tag ${getTagClass(d.type)} mb-2">
+                            <i class="${getIcon(d.type)}"></i> ${d.type}
+                        </div>
+                        <div class="text-[10px] text-slate-500 font-bold">${d.date}</div>
+                    </td>
+                    <td class="px-6 py-6 max-w-md">
+                        <div class="text-sm font-black text-white group-hover:text-blue-400 transition-colors mb-2 leading-tight">${d.title}</div>
+                        <div class="flex gap-3">
+                            <span class="metric-badge text-slate-400"><i class="fas fa-eye text-blue-500/50 mr-1"></i> ${d.views}</span>
+                            <span class="metric-badge text-slate-400"><i class="fas fa-heart text-pink-500/50 mr-1"></i> ${d.likes}</span>
+                        </div>
+                    </td>
+                    <td class="px-6 py-6">
+                        <div class="text-[10px] font-black text-slate-400 uppercase tracking-widest border border-white/5 inline-block px-3 py-1 rounded-md bg-white/[0.02]">
+                            ${d.target}
+                        </div>
+                    </td>
+                    <td class="px-6 py-6">
+                        <div class="text-[11px] text-slate-500 leading-relaxed font-medium italic border-l-2 border-slate-800 pl-4 py-1">
+                            “${d.hook}”
+                        </div>
+                    </td>
+                    <td class="px-8 py-6 text-right">
+                        <a href="${d.link}" target="_blank" class="btn-view inline-flex flex-col items-center justify-center w-20 h-16 rounded-2xl text-blue-500 group/btn transition-all">
+                            <i class="fas fa-play text-xl mb-1 group-hover/btn:scale-110"></i>
+                            <span class="text-[8px] font-black uppercase tracking-tighter opacity-60">点击观看</span>
+                        </a>
+                    </td>
+                </tr>
+            `).join('') : `<tr><td colspan="5" class="py-20 text-center text-slate-600 font-bold tracking-widest uppercase">No data found in this category</td></tr>`;
+
+            updateStats(filtered);
+            renderSourceChart(filtered);
+        }
+
+        function getTagClass(type) {
+            if (type.includes('抖音')) return 'tag-douyin';
+            if (type.includes('官方') || type.includes('博客')) return 'tag-official';
+            if (type.includes('案例')) return 'tag-case';
+            return 'tag-media';
+        }
+
+        function getIcon(type) {
+            if (type.includes('抖音')) return 'fab fa-tiktok';
+            if (type.includes('官方') || type.includes('博客')) return 'fas fa-landmark';
+            if (type.includes('案例')) return 'fas fa-check-circle';
+            return 'fas fa-globe';
+        }
+
+        function updateStats(data) {
+            document.getElementById('stat-high-value').innerText = data.length;
+        }
+
+        function setTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('tab-' + tab).classList.add('active');
+            render();
+        }
+
+        function switchSection(sec) {
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById('nav-' + sec).classList.add('active');
+            sectionTitle.innerText = sec === 'dashboard' ? '智能看板' : '历史归档';
+            if (sec === 'history') setTab('history');
+            else setTab('all');
+        }
+
+        function renderSourceChart(data) {
+            const ctx = document.getElementById('sourceChart').getContext('2d');
+            const counts = {};
+            data.forEach(d => {
+                const type = d.type.split('/')[0].trim();
+                counts[type] = (counts[type] || 0) + 1;
+            });
+
+            if (chartInstance) chartInstance.destroy();
+
+            chartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(counts),
+                    datasets: [{
+                        data: Object.values(counts),
+                        backgroundColor: ['#3b82f6', '#06b6d4', '#10b981', '#f59e0b', '#6366f1'],
+                        borderWidth: 0,
+                        hoverOffset: 10
+                    }]
+                },
+                options: {
+                    plugins: { legend: { display: false } },
+                    cutout: '80%',
+                    responsive: true,
+                    maintainAspectRatio: false
+                }
+            });
+        }
+
+        searchInput.addEventListener('input', render);
+        platformFilter.addEventListener('change', render);
+
+        init();
+    </script>
+</body>
+</html>
